@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+    <springProperty name="APP_NAME" source="spring.application.name" defaultValue="storex-backend"/>
+    <springProperty name="LOGSTASH_DESTINATION" source="logstash.destination" defaultValue="localhost:5000"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>{"app_name":"${APP_NAME}","env":"dev"}</customFields>
+        </encoder>
+    </appender>
+
+    <!-- ===================================================================
+         CAU HINH DA SUA (mac dinh): TCP appender duoc boc trong AsyncAppender
+         =================================================================== -->
+    <springProfile name="!sync-demo">
+
+        <!-- Appender TCP that su gui log toi Logstash (chay o worker thread rieng) -->
+        <appender name="LOGSTASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+            <destination>${LOGSTASH_DESTINATION}</destination>
+            <!-- Khong cho ket noi/ghi socket treo qua lau khi Logstash cham -->
+            <connectionTimeout>2 seconds</connectionTimeout>
+            <writeTimeout>5 seconds</writeTimeout>
+            <reconnectionDelay>5 seconds</reconnectionDelay>
+            <keepAliveDuration>1 minute</keepAliveDuration>
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <customFields>{"app_name":"${APP_NAME}","env":"dev"}</customFields>
+            </encoder>
+        </appender>
+
+        <!-- Hang doi bat dong bo: thread xu ly request chi day log vao queue roi tra ve ngay -->
+        <appender name="ASYNC_LOGSTASH" class="ch.qos.logback.classic.AsyncAppender">
+            <!-- Suc chua hang doi: du hap thu dot burst 10.000 log/s -->
+            <queueSize>10000</queueSize>
+            <!-- 0 = khong chu dong bo log INFO/DEBUG khi queue sap day (mac dinh bo khi con 20%) -->
+            <discardingThreshold>0</discardingThreshold>
+            <!-- QUAN TRONG: queue day thi bo log thay vi block thread nghiep vu -->
+            <neverBlock>true</neverBlock>
+            <!-- Khong lay caller data (ton CPU) -->
+            <includeCallerData>false</includeCallerData>
+            <!-- Khi tat ung dung, cho toi da 5s de day not log con trong queue -->
+            <maxFlushTime>5000</maxFlushTime>
+            <appender-ref ref="LOGSTASH"/>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="ASYNC_LOGSTASH"/>
+        </root>
+    </springProfile>
+
+    <!-- ===================================================================
+         CAU HINH CU (chi de tai hien loi, bat bang profile sync-demo):
+         goi thang TCP, thread nghiep vu phai cho den khi log duoc dua di.
+         appendTimeout=-1: khi buffer day thi BLOCK vo thoi han, mo phong appender dong bo.
+         =================================================================== -->
+    <springProfile name="sync-demo">
+        <appender name="LOGSTASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+            <destination>${LOGSTASH_DESTINATION}</destination>
+            <ringBufferSize>1024</ringBufferSize>
+            <appendTimeout>-1</appendTimeout>
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <customFields>{"app_name":"${APP_NAME}","env":"dev"}</customFields>
+            </encoder>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="LOGSTASH"/>
+        </root>
+    </springProfile>
+
+</configuration>
